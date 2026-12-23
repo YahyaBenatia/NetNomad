@@ -1,4 +1,6 @@
 import {
+  CURRENCY_META,
+  CURRENCY_ORDER,
   EXCHANGE_RATES,
   PLATFORM_FEES,
   type CurrencyCode,
@@ -10,6 +12,8 @@ export interface RateSet {
   usdToMad: number;
   eurToMad: number;
   eurToUsd: number;
+  /** Optional custom rates (units per 1 USD) for additional famous currencies. */
+  perUsd?: Partial<Record<CurrencyCode, number>>;
 }
 
 export const DEFAULT_RATES: RateSet = {
@@ -87,6 +91,15 @@ export function safePositive(value: number, fallback = 0): number {
 }
 
 export function sanitizeRates(rates?: Partial<RateSet>): RateSet {
+  const perUsd: Partial<Record<CurrencyCode, number>> = {};
+  if (rates?.perUsd) {
+    for (const code of CURRENCY_ORDER) {
+      const val = rates.perUsd[code];
+      if (val && Number.isFinite(val) && val > 0) {
+        perUsd[code] = val;
+      }
+    }
+  }
   return {
     usdToMad:
       rates?.usdToMad && Number.isFinite(rates.usdToMad) && rates.usdToMad > 0
@@ -100,7 +113,70 @@ export function sanitizeRates(rates?: Partial<RateSet>): RateSet {
       rates?.eurToUsd && Number.isFinite(rates.eurToUsd) && rates.eurToUsd > 0
         ? rates.eurToUsd
         : DEFAULT_RATES.eurToUsd,
+    ...(Object.keys(perUsd).length > 0 ? { perUsd } : {}),
   };
+}
+
+/** Returns units of `currency` equal to 1 USD under the active rate set. */
+export function getRatePerUsd(currency: CurrencyCode, ratesInput?: Partial<RateSet>): number {
+  if (currency === 'USD') return 1;
+  const r = sanitizeRates(ratesInput);
+  if (currency === 'MAD') return r.usdToMad;
+  if (currency === 'EUR') return 1 / r.eurToUsd;
+  const custom = r.perUsd?.[currency];
+  if (custom && Number.isFinite(custom) && custom > 0) return custom;
+  return CURRENCY_META[currency].defaultPerUsd;
+}
+
+/** Updates a single currency's rate (units per 1 USD) while keeping MAD/EUR fields in sync. */
+export function setRatePerUsd(
+  rates: RateSet,
+  currency: CurrencyCode,
+  value: number,
+): RateSet {
+  if (!Number.isFinite(value) || value <= 0) return rates;
+  if (currency === 'USD') return rates;
+  if (currency === 'MAD') {
+    return {
+      ...rates,
+      usdToMad: value,
+      eurToMad: round2(value * rates.eurToUsd),
+    };
+  }
+  if (currency === 'EUR') {
+    const eurToUsd = Math.round((1 / value) * 10000) / 10000;
+    return {
+      ...rates,
+      eurToUsd,
+      eurToMad: round2(rates.usdToMad * eurToUsd),
+    };
+  }
+  return {
+    ...rates,
+    perUsd: {
+      ...(rates.perUsd || {}),
+      [currency]: value,
+    },
+  };
+}
+
+export function hasCustomRates(rates: RateSet): boolean {
+  if (
+    Math.abs(rates.usdToMad - DEFAULT_RATES.usdToMad) > 0.001 ||
+    Math.abs(rates.eurToMad - DEFAULT_RATES.eurToMad) > 0.001 ||
+    Math.abs(rates.eurToUsd - DEFAULT_RATES.eurToUsd) > 0.001
+  ) {
+    return true;
+  }
+  if (rates.perUsd) {
+    for (const [code, val] of Object.entries(rates.perUsd)) {
+      const c = code as CurrencyCode;
+      if (val && Math.abs(val - CURRENCY_META[c].defaultPerUsd) > 0.0001) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 export function convertCurrency(
@@ -111,18 +187,10 @@ export function convertCurrency(
 ): number {
   const safeAmount = Number.isFinite(amount) ? amount : 0;
   if (from === to) return safeAmount;
-  const r = sanitizeRates(ratesInput);
-
-  // Convert to USD first
-  let usd = safeAmount;
-  if (from === 'EUR') usd = safeAmount * r.eurToUsd;
-  if (from === 'MAD') usd = safeAmount / r.usdToMad;
-
-  // Convert from USD to target
-  if (to === 'USD') return usd;
-  if (to === 'EUR') return usd / r.eurToUsd;
-  if (to === 'MAD') return usd * r.usdToMad;
-  return usd;
+  const fromPerUsd = getRatePerUsd(from, ratesInput);
+  const toPerUsd = getRatePerUsd(to, ratesInput);
+  const usd = safeAmount / fromPerUsd;
+  return usd * toPerUsd;
 }
 
 export function getDisplayRate(
@@ -139,15 +207,17 @@ export function formatMoney(
   currency: CurrencyCode,
   locale = 'en-US',
 ): string {
+  const meta = CURRENCY_META[currency];
   const value = Number.isFinite(amount) ? amount : 0;
   const formatted = new Intl.NumberFormat(locale, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: meta.decimals,
+    maximumFractionDigits: meta.decimals,
   }).format(value);
 
-  if (currency === 'USD') return `$${formatted}`;
-  if (currency === 'EUR') return `€${formatted}`;
-  return `${formatted} MAD`;
+  if (meta.symbolPosition === 'prefix') {
+    return `${meta.symbol}${formatted}`;
+  }
+  return `${formatted} ${meta.symbol}`;
 }
 
 export function formatCompactNumber(value: number, locale = 'en-US'): string {
@@ -715,7 +785,9 @@ export function calculateQuote(params: {
     }
   }
 
-  const recommendedQuote = Math.ceil(high * 100) / 100;
+  const quoteDecimals = CURRENCY_META[params.quoteCurrency].decimals;
+  const recommendedQuote =
+    quoteDecimals === 0 ? Math.ceil(high) : Math.ceil(high * 100) / 100;
   const verification = calculateRoute({
     grossAmount: recommendedQuote,
     inputCurrency: params.quoteCurrency,
@@ -1519,9 +1591,11 @@ export interface SharedRouteState {
   compare: boolean;
   usdToMad: number;
   eurToMad: number;
+  inputPerUsd?: number;
+  outputPerUsd?: number;
 }
 
-const VALID_CURRENCIES: CurrencyCode[] = ['USD', 'EUR', 'MAD'];
+const VALID_CURRENCIES: CurrencyCode[] = [...CURRENCY_ORDER];
 const VALID_PLATFORMS: PlatformId[] = ['upwork', 'fiverr', 'freelancer', 'deel', 'direct'];
 const VALID_PAYOUTS: PayoutId[] = ['payoneer', 'paypal', 'wise', 'stripe', 'direct_bank'];
 
@@ -1539,6 +1613,24 @@ export function encodeRouteShareQuery(state: SharedRouteState): string {
   }
   params.set('rm', String(round2(state.usdToMad)));
   params.set('em', String(round2(state.eurToMad)));
+  if (
+    state.inputPerUsd &&
+    state.inputPerUsd > 0 &&
+    state.inputCurrency !== 'USD' &&
+    state.inputCurrency !== 'MAD' &&
+    state.inputCurrency !== 'EUR'
+  ) {
+    params.set('rin', String(Math.round(state.inputPerUsd * 10000) / 10000));
+  }
+  if (
+    state.outputPerUsd &&
+    state.outputPerUsd > 0 &&
+    state.outputCurrency !== 'USD' &&
+    state.outputCurrency !== 'MAD' &&
+    state.outputCurrency !== 'EUR'
+  ) {
+    params.set('rout', String(Math.round(state.outputPerUsd * 10000) / 10000));
+  }
   return params.toString();
 }
 
@@ -1547,7 +1639,7 @@ export function decodeRouteShareQuery(search: string): Partial<SharedRouteState>
   const result: Partial<SharedRouteState> = {};
 
   const amt = Number(params.get('amt'));
-  if (Number.isFinite(amt) && amt >= 0 && amt <= 10_000_000) {
+  if (Number.isFinite(amt) && amt >= 0 && amt <= 100_000_000) {
     result.amount = amt;
   }
 
@@ -1573,10 +1665,16 @@ export function decodeRouteShareQuery(search: string): Partial<SharedRouteState>
   if (params.get('cmp') === '0') result.compare = false;
 
   const rm = Number(params.get('rm'));
-  if (Number.isFinite(rm) && rm > 0 && rm < 1000) result.usdToMad = rm;
+  if (Number.isFinite(rm) && rm > 0 && rm < 10000) result.usdToMad = rm;
 
   const em = Number(params.get('em'));
-  if (Number.isFinite(em) && em > 0 && em < 1000) result.eurToMad = em;
+  if (Number.isFinite(em) && em > 0 && em < 10000) result.eurToMad = em;
+
+  const rin = Number(params.get('rin'));
+  if (Number.isFinite(rin) && rin > 0 && rin < 10000) result.inputPerUsd = rin;
+
+  const rout = Number(params.get('rout'));
+  if (Number.isFinite(rout) && rout > 0 && rout < 10000) result.outputPerUsd = rout;
 
   return result;
 }

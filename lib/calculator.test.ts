@@ -15,8 +15,21 @@ import {
   encodeRouteShareQuery,
   decodeRouteShareQuery,
   convertCurrency,
+  formatMoney,
+  getRatePerUsd,
+  setRatePerUsd,
+  hasCustomRates,
   DEFAULT_RATES,
 } from './calculator';
+import {
+  buildQuotePdfPayload,
+  buildRoutePdfPayload,
+  buildSafePdfFilename,
+  buildStandalonePdfPayload,
+  formatPdfRateLines,
+  toPdfText,
+} from './pdfExport';
+import { CURRENCY_ORDER } from '../config/fees';
 
 test('convertCurrency converts round-trip accurately', () => {
   const mad = convertCurrency(1000, 'USD', 'MAD', DEFAULT_RATES);
@@ -234,4 +247,148 @@ test('encodeRouteShareQuery and decodeRouteShareQuery round-trip new platform ID
   assert.equal(parsed.platformB, 'freelancer');
   assert.equal(parsed.payoutB, 'stripe');
   assert.equal(parsed.compare, true);
+});
+
+test('all 10 famous currencies convert round-trip, format cleanly, and accept custom rates', () => {
+  assert.equal(CURRENCY_ORDER.length, 10);
+  for (const code of CURRENCY_ORDER) {
+    const converted = convertCurrency(1000, 'USD', code, DEFAULT_RATES);
+    assert.ok(converted > 0, `expected positive value for ${code}`);
+    const back = convertCurrency(converted, code, 'USD', DEFAULT_RATES);
+    assert.ok(Math.abs(back - 1000) < 0.01, `round-trip failed for ${code}`);
+    const formatted = formatMoney(converted, code);
+    assert.ok(formatted.length > 0);
+  }
+
+  // JPY renders with 0 decimal digits
+  const jpyText = formatMoney(153240.8, 'JPY');
+  assert.equal(jpyText, '¥153,241');
+
+  // GBP formatting & custom rate editing
+  assert.equal(formatMoney(790.5, 'GBP'), '£790.50');
+  const updated = setRatePerUsd(DEFAULT_RATES, 'GBP', 0.82);
+  assert.equal(getRatePerUsd('GBP', updated), 0.82);
+  assert.equal(hasCustomRates(updated), true);
+
+  // Share query round-trips GBP -> AED with custom rates
+  const qs = encodeRouteShareQuery({
+    amount: 500,
+    inputCurrency: 'GBP',
+    outputCurrency: 'AED',
+    platformA: 'direct',
+    payoutA: 'wise',
+    platformB: 'direct',
+    payoutB: 'stripe',
+    compare: true,
+    usdToMad: updated.usdToMad,
+    eurToMad: updated.eurToMad,
+    inputPerUsd: 0.82,
+    outputPerUsd: 3.67,
+  });
+  const decoded = decodeRouteShareQuery(`?${qs}`);
+  assert.equal(decoded.inputCurrency, 'GBP');
+  assert.equal(decoded.outputCurrency, 'AED');
+  assert.equal(decoded.inputPerUsd, 0.82);
+  assert.equal(decoded.outputPerUsd, 3.67);
+
+  // Quote rounding for 0-decimal JPY returns an integer
+  const jpyQuote = calculateQuote({
+    targetNet: 100000,
+    targetCurrency: 'JPY',
+    quoteCurrency: 'JPY',
+    platform: 'direct',
+    payout: 'wise',
+    rates: DEFAULT_RATES,
+  });
+  assert.equal(Number.isInteger(jpyQuote.recommendedQuote), true);
+  assert.ok(jpyQuote.verification.netOutput >= 100000);
+});
+
+test('PDF export helpers normalize text, build safe filenames, and map all calculator types', () => {
+  assert.equal(toPdfText('Upwork → Payoneer · −$2.00 — ok'), 'Upwork -> Payoneer | -$2.00 - ok');
+  assert.equal(
+    buildSafePdfFilename('Upwork / Payoneer!', '2026-12-23'),
+    'netnomad-upwork-payoneer-2026-12-23.pdf',
+  );
+
+  const rates = formatPdfRateLines('GBP', 'MAD', DEFAULT_RATES);
+  assert.equal(rates.length, 3);
+  assert.ok(rates.some((l) => l.includes('GBP') && l.includes('MAD')));
+
+  const standaloneRes = calculateStripeStandalone({
+    amount: 1000,
+    inputCurrency: 'GBP',
+    outputCurrency: 'MAD',
+    isInternationalCard: true,
+    includeConversion: true,
+    includeInvoicing: false,
+    processingPercent: 2.9,
+    fixedFeeUsd: 0.3,
+    rates: DEFAULT_RATES,
+  });
+  const standalonePayload = buildStandalonePdfPayload({
+    calculatorTitle: 'Stripe Fees Calculator',
+    filenameSlug: 'stripe',
+    result: standaloneRes,
+    rates: DEFAULT_RATES,
+    verified: false,
+    lastChecked: '2026-12-23',
+    sourceLabel: 'Stripe Official Pricing',
+    sourceUrl: 'https://stripe.com/pricing',
+  });
+  assert.equal(standalonePayload.verified, false);
+  assert.equal(standalonePayload.rows[standalonePayload.rows.length - 1].isTotal, true);
+
+  const cmp = compareRoutes(
+    {
+      grossAmount: 1000,
+      inputCurrency: 'USD',
+      outputCurrency: 'GBP',
+      platform: 'direct',
+      payout: 'wise',
+      rates: DEFAULT_RATES,
+    },
+    {
+      grossAmount: 1000,
+      inputCurrency: 'USD',
+      outputCurrency: 'GBP',
+      platform: 'direct',
+      payout: 'stripe',
+      rates: DEFAULT_RATES,
+    },
+  );
+  const routePayload = buildRoutePdfPayload({
+    comparison: cmp,
+    compare: true,
+    rates: DEFAULT_RATES,
+    lastChecked: '2026-12-23',
+    sourceLabel: 'Wise Official Pricing',
+    sourceUrl: 'https://wise.com/pricing/',
+  });
+  assert.ok(routePayload.comparison);
+  assert.equal(routePayload.comparison.winner, 'a');
+
+  const quote = calculateQuote({
+    targetNet: 1000,
+    targetCurrency: 'GBP',
+    quoteCurrency: 'USD',
+    platform: 'upwork',
+    payout: 'payoneer',
+    rates: DEFAULT_RATES,
+  });
+  const quotePayload = buildQuotePdfPayload({
+    targetNet: 1000,
+    targetCurrency: 'GBP',
+    quoteCurrency: 'USD',
+    recommendedQuote: quote.recommendedQuote,
+    totalFeesAdded: quote.totalFeesAdded,
+    markupPercent: quote.markupPercent,
+    verification: quote.verification,
+    rates: DEFAULT_RATES,
+    lastChecked: '2026-12-23',
+    sourceLabel: 'Upwork Freelancer Service Fees',
+    sourceUrl: 'https://support.upwork.com/',
+  });
+  assert.equal(quotePayload.rows.length, 5);
+  assert.ok(quotePayload.heroValue.startsWith('$'));
 });

@@ -14,9 +14,12 @@ import {
   getRouteLabel,
   type RateSet,
 } from '../lib/calculator';
+import { buildQuotePdfPayload } from '../lib/pdfExport';
+import { CurrencySelect } from './CurrencySelect';
 import { ExchangeRateInput } from './ExchangeRateInput';
 import { UnverifiedBanner } from './UnverifiedBanner';
 import { CopyButton } from './CopyButton';
+import { ExportPdfButton } from './ExportPdfButton';
 import { AdSlot } from './AdSlot';
 import { CalculatorGuide } from './CalculatorGuide';
 import { QUOTE_GUIDE } from '../content/guides';
@@ -106,38 +109,31 @@ export function QuoteCalculator() {
                 onChange={(e) => setTargetInput(e.target.value)}
                 className="w-full min-w-0 rounded-lg border border-slate-300 dark:border-[#243E5E] bg-slate-50 dark:bg-[#0A1626] px-3.5 py-2.5 font-mono text-lg font-semibold tabular-nums text-[#0B1A2D] dark:text-[#F0F5FA] focus:border-emerald-500 focus:outline-none"
               />
-              <select
-                aria-label="Target payout currency"
+              <CurrencySelect
+                ariaLabel="Target payout currency"
                 value={targetCurrency}
-                onChange={(e) => setTargetCurrency(e.target.value as CurrencyCode)}
-                className="rounded-lg border border-slate-300 dark:border-[#243E5E] bg-slate-50 dark:bg-[#0A1626] px-3 text-sm font-semibold text-[#0B1A2D] dark:text-[#F0F5FA]"
-              >
-                <option value="MAD">MAD</option>
-                <option value="USD">USD</option>
-                <option value="EUR">EUR</option>
-              </select>
+                onChange={setTargetCurrency}
+                compact
+                className="shrink-0"
+              />
             </div>
           </div>
 
           <div>
-            <span className="block text-xs font-semibold text-slate-700 dark:text-[#B4C5D8]">
+            <label
+              htmlFor="quote-currency"
+              className="block text-xs font-semibold text-slate-700 dark:text-[#B4C5D8]"
+            >
               Currency you quote in
-            </span>
-            <div className="mt-1.5 grid grid-cols-2 rounded-lg border border-slate-300 dark:border-[#243E5E] bg-slate-100 dark:bg-[#081220] p-1">
-              {(['USD', 'EUR'] as CurrencyCode[]).map((cur) => (
-                <button
-                  key={cur}
-                  type="button"
-                  onClick={() => setQuoteCurrency(cur)}
-                  className={`min-h-[38px] rounded-md text-xs font-semibold transition-colors ${
-                    quoteCurrency === cur
-                      ? 'bg-[#047857] dark:bg-[#34D399] text-white dark:text-[#042318]'
-                      : 'text-slate-600 dark:text-[#8BA2BE]'
-                  }`}
-                >
-                  Quote in {cur}
-                </button>
-              ))}
+            </label>
+            <div className="mt-1.5">
+              <CurrencySelect
+                id="quote-currency"
+                ariaLabel="Currency you quote in"
+                value={quoteCurrency}
+                onChange={setQuoteCurrency}
+                className="w-full min-h-[42px]"
+              />
             </div>
           </div>
 
@@ -186,6 +182,7 @@ export function QuoteCalculator() {
 
           <div className="border-t border-slate-200 dark:border-[#1E3552] pt-4">
             <ExchangeRateInput
+              inputCurrency={quoteCurrency}
               outputCurrency={targetCurrency}
               rates={rates}
               onChange={setRates}
@@ -211,7 +208,6 @@ export function QuoteCalculator() {
                   {quoteResult.markupPercent.toFixed(1)}% above your target)
                 </p>
               </div>
-              <CopyButton text={copySummary} label="Copy quote" />
             </div>
 
             <div className="mt-5">
@@ -249,6 +245,27 @@ export function QuoteCalculator() {
                   </div>
                 ))}
               </dl>
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 dark:border-[#1E3552] pt-4">
+              <ExportPdfButton
+                getPayload={() =>
+                  buildQuotePdfPayload({
+                    targetNet,
+                    targetCurrency,
+                    quoteCurrency,
+                    recommendedQuote: quoteResult.recommendedQuote,
+                    totalFeesAdded: quoteResult.totalFeesAdded,
+                    markupPercent: quoteResult.markupPercent,
+                    verification: quoteResult.verification,
+                    rates,
+                    lastChecked: FEE_SOURCES[platform].lastChecked,
+                    sourceLabel: FEE_SOURCES[platform].officialLabel,
+                    sourceUrl: FEE_SOURCES[platform].officialUrl,
+                  })
+                }
+              />
+              <CopyButton text={copySummary} label="Copy quote" />
             </div>
           </div>
 

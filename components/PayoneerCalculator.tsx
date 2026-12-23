@@ -8,6 +8,8 @@ import {
   formatMoney,
   type RateSet,
 } from '../lib/calculator';
+import { buildStandalonePdfPayload } from '../lib/pdfExport';
+import { CurrencySelect } from './CurrencySelect';
 import { ExchangeRateInput } from './ExchangeRateInput';
 import { UnverifiedBanner } from './UnverifiedBanner';
 import { StandaloneResultPanel } from './StandaloneResultPanel';
@@ -106,15 +108,13 @@ export function PayoneerCalculator() {
                 onChange={(e) => setAmountInput(e.target.value)}
                 className="w-full min-w-0 rounded-lg border border-slate-300 dark:border-[#243E5E] bg-slate-50 dark:bg-[#0A1626] px-3.5 py-2.5 font-mono text-lg font-semibold tabular-nums text-[#0B1A2D] dark:text-[#F0F5FA] focus:border-emerald-500 focus:outline-none"
               />
-              <select
-                aria-label="Balance currency"
+              <CurrencySelect
+                ariaLabel="Balance currency"
                 value={inputCurrency}
-                onChange={(e) => setInputCurrency(e.target.value as CurrencyCode)}
-                className="rounded-lg border border-slate-300 dark:border-[#243E5E] bg-slate-50 dark:bg-[#0A1626] px-3 text-sm font-semibold text-[#0B1A2D] dark:text-[#F0F5FA]"
-              >
-                <option value="USD">USD</option>
-                <option value="EUR">EUR</option>
-              </select>
+                onChange={setInputCurrency}
+                compact
+                className="shrink-0"
+              />
             </div>
           </div>
 
@@ -193,29 +193,26 @@ export function PayoneerCalculator() {
           </div>
 
           <div>
-            <span className="block text-xs font-semibold text-slate-700 dark:text-[#B4C5D8]">
+            <label
+              htmlFor="payoneer-out-currency"
+              className="block text-xs font-semibold text-slate-700 dark:text-[#B4C5D8]"
+            >
               Withdraw into
-            </span>
-            <div className="mt-1.5 grid grid-cols-3 rounded-lg border border-slate-300 dark:border-[#243E5E] bg-slate-100 dark:bg-[#081220] p-1">
-              {(['MAD', 'USD', 'EUR'] as CurrencyCode[]).map((cur) => (
-                <button
-                  key={cur}
-                  type="button"
-                  onClick={() => setOutputCurrency(cur)}
-                  className={`min-h-[36px] rounded-md text-xs font-semibold transition-colors ${
-                    outputCurrency === cur
-                      ? 'bg-[#047857] dark:bg-[#34D399] text-white dark:text-[#042318]'
-                      : 'text-slate-600 dark:text-[#8BA2BE]'
-                  }`}
-                >
-                  {cur}
-                </button>
-              ))}
+            </label>
+            <div className="mt-1.5">
+              <CurrencySelect
+                id="payoneer-out-currency"
+                ariaLabel="Withdraw into currency"
+                value={outputCurrency}
+                onChange={setOutputCurrency}
+                className="w-full min-h-[42px]"
+              />
             </div>
           </div>
 
           <div className="border-t border-slate-200 dark:border-[#1E3552] pt-4">
             <ExchangeRateInput
+              inputCurrency={inputCurrency}
               outputCurrency={outputCurrency}
               rates={rates}
               onChange={setRates}
@@ -229,6 +226,18 @@ export function PayoneerCalculator() {
             result={result}
             copySummary={copySummary}
             adSlotId="payoneer-below-result"
+            getPdfPayload={() =>
+              buildStandalonePdfPayload({
+                calculatorTitle: 'Payoneer Withdrawal Calculator',
+                filenameSlug: 'payoneer',
+                result,
+                rates,
+                verified: FEE_SOURCES.payoneer.verified,
+                lastChecked: FEE_SOURCES.payoneer.lastChecked,
+                sourceLabel: FEE_SOURCES.payoneer.officialLabel,
+                sourceUrl: FEE_SOURCES.payoneer.officialUrl,
+              })
+            }
           />
         </div>
       </div>

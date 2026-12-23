@@ -2,7 +2,9 @@
 
 import React from 'react';
 import { formatMoney, type StandaloneResult } from '../lib/calculator';
+import type { PdfSummaryPayload } from '../lib/pdfExport';
 import { CopyButton } from './CopyButton';
+import { ExportPdfButton } from './ExportPdfButton';
 import { AdSlot } from './AdSlot';
 
 interface StandaloneResultPanelProps {
@@ -10,6 +12,7 @@ interface StandaloneResultPanelProps {
   result: StandaloneResult;
   copySummary: string;
   adSlotId: string;
+  getPdfPayload?: () => PdfSummaryPayload;
 }
 
 export function StandaloneResultPanel({
@@ -17,6 +20,7 @@ export function StandaloneResultPanel({
   result,
   copySummary,
   adSlotId,
+  getPdfPayload,
 }: StandaloneResultPanelProps) {
   return (
     <div>
@@ -104,7 +108,8 @@ export function StandaloneResultPanel({
           </div>
         </dl>
 
-        <div className="mt-5 flex justify-end border-t border-slate-200 dark:border-[#1E3552] pt-4">
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 dark:border-[#1E3552] pt-4">
+          {getPdfPayload && <ExportPdfButton getPayload={getPdfPayload} />}
           <CopyButton text={copySummary} label="Copy breakdown" />
         </div>
       </div>

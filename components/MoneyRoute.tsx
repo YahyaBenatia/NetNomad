@@ -15,12 +15,17 @@ import {
   decodeRouteShareQuery,
   encodeRouteShareQuery,
   formatMoney,
+  getRatePerUsd,
   getRouteLabel,
+  setRatePerUsd,
   type RateSet,
 } from '../lib/calculator';
+import { buildRoutePdfPayload } from '../lib/pdfExport';
+import { CurrencySelect } from './CurrencySelect';
 import { ExchangeRateInput } from './ExchangeRateInput';
 import { RouteStopTrack } from './RouteStopTrack';
 import { CopyButton } from './CopyButton';
+import { ExportPdfButton } from './ExportPdfButton';
 import { UnverifiedBanner } from './UnverifiedBanner';
 import { AdSlot } from './AdSlot';
 import { ThemeToggle } from './ThemeToggle';
@@ -40,8 +45,6 @@ const PAYOUT_OPTIONS: Array<{ id: PayoutId; label: string }> = [
   { id: 'stripe', label: 'Stripe' },
   { id: 'direct_bank', label: 'Local bank' },
 ];
-
-const CURRENCIES: CurrencyCode[] = ['MAD', 'USD', 'EUR'];
 
 export function MoneyRoute() {
   const [amountInput, setAmountInput] = useState<string>(String(SITE_CONFIG.defaultInputAmount));
@@ -74,15 +77,28 @@ export function MoneyRoute() {
       if (parsed.platformB) setPlatformB(parsed.platformB);
       if (parsed.payoutB) setPayoutB(parsed.payoutB);
       if (parsed.compare !== undefined) setCompare(parsed.compare);
-      if (parsed.usdToMad !== undefined || parsed.eurToMad !== undefined) {
+      if (
+        parsed.usdToMad !== undefined ||
+        parsed.eurToMad !== undefined ||
+        parsed.inputPerUsd !== undefined ||
+        parsed.outputPerUsd !== undefined
+      ) {
         setRates((prev) => {
           const nextUsdToMad = parsed.usdToMad ?? prev.usdToMad;
           const nextEurToMad = parsed.eurToMad ?? prev.eurToMad;
-          return {
+          let updated: RateSet = {
+            ...prev,
             usdToMad: nextUsdToMad,
             eurToMad: nextEurToMad,
             eurToUsd: Math.round((nextEurToMad / nextUsdToMad) * 1000) / 1000,
           };
+          if (parsed.inputCurrency && parsed.inputPerUsd !== undefined) {
+            updated = setRatePerUsd(updated, parsed.inputCurrency, parsed.inputPerUsd);
+          }
+          if (parsed.outputCurrency && parsed.outputPerUsd !== undefined) {
+            updated = setRatePerUsd(updated, parsed.outputCurrency, parsed.outputPerUsd);
+          }
+          return updated;
         });
       }
     }, 0);
@@ -132,6 +148,8 @@ export function MoneyRoute() {
       compare,
       usdToMad: rates.usdToMad,
       eurToMad: rates.eurToMad,
+      inputPerUsd: getRatePerUsd(inputCurrency, rates),
+      outputPerUsd: getRatePerUsd(outputCurrency, rates),
     });
     const url = `${window.location.origin}${window.location.pathname}?${qs}`;
     window.history.replaceState(null, '', `?${qs}`);
@@ -228,26 +246,13 @@ export function MoneyRoute() {
                 onChange={(e) => setAmountInput(e.target.value)}
                 className="w-full min-w-0 rounded-lg border border-slate-300 dark:border-[#243E5E] bg-slate-50 dark:bg-[#0A1626] px-3 py-2 font-mono text-base font-semibold tabular-nums text-[#0B1A2D] dark:text-[#F0F5FA] focus:border-emerald-500 focus:outline-none"
               />
-              <div
-                className="inline-flex rounded-lg border border-slate-300 dark:border-[#243E5E] bg-slate-100 dark:bg-[#081220] p-0.5 shrink-0"
-                role="group"
-                aria-label="Client payment currency"
-              >
-                {(['USD', 'EUR'] as CurrencyCode[]).map((cur) => (
-                  <button
-                    key={cur}
-                    type="button"
-                    onClick={() => setInputCurrency(cur)}
-                    className={`rounded-md px-2 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
-                      inputCurrency === cur
-                        ? 'bg-white dark:bg-[#19304C] text-[#0B1A2D] dark:text-[#F0F5FA] shadow-xs'
-                        : 'text-slate-600 dark:text-[#8BA2BE] hover:text-[#0B1A2D] dark:hover:text-[#F0F5FA]'
-                    }`}
-                  >
-                    {cur}
-                  </button>
-                ))}
-              </div>
+              <CurrencySelect
+                ariaLabel="Client payment currency"
+                value={inputCurrency}
+                onChange={setInputCurrency}
+                compact
+                className="shrink-0 bg-slate-50 dark:bg-[#0A1626]"
+              />
             </div>
           </div>
 
@@ -299,28 +304,21 @@ export function MoneyRoute() {
 
           {/* Output currency selector */}
           <div className="lg:col-span-2">
-            <span className="block text-xs font-semibold text-slate-700 dark:text-[#B4C5D8]">
-              Final currency
-            </span>
-            <div
-              className="mt-1 grid grid-cols-3 rounded-lg border border-slate-300 dark:border-[#243E5E] bg-slate-100 dark:bg-[#081220] p-0.5"
-              role="group"
-              aria-label="Output payout currency"
+            <label
+              htmlFor="route-output-currency"
+              className="block text-xs font-semibold text-slate-700 dark:text-[#B4C5D8]"
             >
-              {CURRENCIES.map((cur) => (
-                <button
-                  key={cur}
-                  type="button"
-                  onClick={() => setOutputCurrency(cur)}
-                  className={`min-h-[34px] rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
-                    outputCurrency === cur
-                      ? 'bg-[#047857] dark:bg-[#34D399] text-white dark:text-[#042318]'
-                      : 'text-slate-600 dark:text-[#8BA2BE] hover:text-[#0B1A2D] dark:hover:text-[#F0F5FA]'
-                  }`}
-                >
-                  {cur}
-                </button>
-              ))}
+              Final currency
+            </label>
+            <div className="mt-1">
+              <CurrencySelect
+                id="route-output-currency"
+                ariaLabel="Output payout currency"
+                value={outputCurrency}
+                onChange={setOutputCurrency}
+                compact
+                className="w-full"
+              />
             </div>
           </div>
 
@@ -400,16 +398,29 @@ export function MoneyRoute() {
         {/* Editable FX bar */}
         <div className="mt-3.5 flex flex-col gap-2.5 border-t border-slate-200 dark:border-[#1E3552] pt-3.5 sm:flex-row sm:items-center sm:justify-between">
           <ExchangeRateInput
+            inputCurrency={inputCurrency}
             outputCurrency={outputCurrency}
             rates={rates}
             onChange={setRates}
           />
           <div className="flex flex-wrap items-center gap-2">
+            <ExportPdfButton
+              getPayload={() =>
+                buildRoutePdfPayload({
+                  comparison,
+                  compare,
+                  rates,
+                  lastChecked: FEE_SOURCES[platformA].lastChecked,
+                  sourceLabel: FEE_SOURCES[platformA].officialLabel,
+                  sourceUrl: FEE_SOURCES[platformA].officialUrl,
+                })
+              }
+            />
             <CopyButton text={copyText} label="Copy breakdown" />
             <button
               type="button"
               onClick={handleShareLink}
-              className="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-lg bg-[#047857] hover:bg-[#065F46] dark:bg-[#34D399] dark:hover:bg-[#10B981] px-4 py-1.5 text-sm font-semibold text-white dark:text-[#042318] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+              className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg bg-[#047857] hover:bg-[#065F46] dark:bg-[#34D399] dark:hover:bg-[#10B981] px-4 py-2 text-sm font-semibold text-white dark:text-[#042318] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
             >
               {shareCopied ? (
                 <>

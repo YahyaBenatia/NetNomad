@@ -10,10 +10,137 @@
  * "Sample value, not verified" warning wherever it is used.
  */
 
-export type CurrencyCode = 'USD' | 'EUR' | 'MAD';
+export type CurrencyCode =
+  | 'MAD'
+  | 'USD'
+  | 'EUR'
+  | 'GBP'
+  | 'CAD'
+  | 'AUD'
+  | 'CHF'
+  | 'AED'
+  | 'SAR'
+  | 'JPY';
 export type PlatformId = 'upwork' | 'fiverr' | 'freelancer' | 'deel' | 'direct';
 export type PayoutId = 'payoneer' | 'paypal' | 'wise' | 'stripe' | 'direct_bank';
 export type LocaleCode = 'en' | 'fr' | 'ar';
+
+export interface CurrencyMeta {
+  code: CurrencyCode;
+  name: string;
+  symbol: string;
+  symbolPosition: 'prefix' | 'suffix';
+  decimals: number;
+  /** Sample units of this currency per 1 USD (editable by the user in the UI). */
+  defaultPerUsd: number;
+  verified: boolean;
+}
+
+export const CURRENCY_ORDER: CurrencyCode[] = [
+  'MAD',
+  'USD',
+  'EUR',
+  'GBP',
+  'CAD',
+  'AUD',
+  'CHF',
+  'AED',
+  'SAR',
+  'JPY',
+];
+
+export const CURRENCY_META: Record<CurrencyCode, CurrencyMeta> = {
+  MAD: {
+    code: 'MAD',
+    name: 'Moroccan Dirham',
+    symbol: 'MAD',
+    symbolPosition: 'suffix',
+    decimals: 2,
+    defaultPerUsd: 9.95,
+    verified: false,
+  },
+  USD: {
+    code: 'USD',
+    name: 'US Dollar',
+    symbol: '$',
+    symbolPosition: 'prefix',
+    decimals: 2,
+    defaultPerUsd: 1,
+    verified: true,
+  },
+  EUR: {
+    code: 'EUR',
+    name: 'Euro',
+    symbol: '€',
+    symbolPosition: 'prefix',
+    decimals: 2,
+    defaultPerUsd: 1 / 1.08,
+    verified: false,
+  },
+  GBP: {
+    code: 'GBP',
+    name: 'British Pound',
+    symbol: '£',
+    symbolPosition: 'prefix',
+    decimals: 2,
+    defaultPerUsd: 0.79,
+    verified: false,
+  },
+  CAD: {
+    code: 'CAD',
+    name: 'Canadian Dollar',
+    symbol: 'CA$',
+    symbolPosition: 'prefix',
+    decimals: 2,
+    defaultPerUsd: 1.39,
+    verified: false,
+  },
+  AUD: {
+    code: 'AUD',
+    name: 'Australian Dollar',
+    symbol: 'A$',
+    symbolPosition: 'prefix',
+    decimals: 2,
+    defaultPerUsd: 1.53,
+    verified: false,
+  },
+  CHF: {
+    code: 'CHF',
+    name: 'Swiss Franc',
+    symbol: 'CHF',
+    symbolPosition: 'suffix',
+    decimals: 2,
+    defaultPerUsd: 0.88,
+    verified: false,
+  },
+  AED: {
+    code: 'AED',
+    name: 'UAE Dirham',
+    symbol: 'AED',
+    symbolPosition: 'suffix',
+    decimals: 2,
+    defaultPerUsd: 3.67,
+    verified: false,
+  },
+  SAR: {
+    code: 'SAR',
+    name: 'Saudi Riyal',
+    symbol: 'SAR',
+    symbolPosition: 'suffix',
+    decimals: 2,
+    defaultPerUsd: 3.75,
+    verified: false,
+  },
+  JPY: {
+    code: 'JPY',
+    name: 'Japanese Yen',
+    symbol: '¥',
+    symbolPosition: 'prefix',
+    decimals: 0,
+    defaultPerUsd: 153,
+    verified: false,
+  },
+};
 
 export interface FeeValue<T = number> {
   /** Numeric fee or rate value. */
