@@ -1,0 +1,6 @@
+{
+  "name": "NetNomad",
+  "description": "See what really lands in your account. Free fee and payout calculators for freelancers paid across borders, especially in Morocco.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

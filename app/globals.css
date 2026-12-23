@@ -1,0 +1,69 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-display: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  color-scheme: light;
+}
+
+.dark {
+  color-scheme: dark;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+  text-wrap: balance;
+}
+
+/* Night-flight subtle compass-grid backdrop (very quiet, compositor friendly) */
+.night-grid-bg {
+  background-image:
+    radial-gradient(circle at 18% 0%, rgba(52, 211, 153, 0.08), transparent 42%),
+    radial-gradient(circle at 86% 6%, rgba(245, 158, 11, 0.06), transparent 36%),
+    linear-gradient(to right, rgba(148, 169, 194, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 169, 194, 0.04) 1px, transparent 1px);
+  background-size: auto, auto, 56px 56px, 56px 56px;
+}
+
+html:not(.dark) .night-grid-bg {
+  background-image:
+    radial-gradient(circle at 18% 0%, rgba(4, 120, 87, 0.05), transparent 42%),
+    radial-gradient(circle at 86% 6%, rgba(180, 83, 9, 0.04), transparent 36%),
+    linear-gradient(to right, rgba(11, 26, 45, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(11, 26, 45, 0.03) 1px, transparent 1px);
+  background-size: auto, auto, 56px 56px, 56px 56px;
+}
+
+/* Number input polish: remove noisy browser spinner arrows */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
